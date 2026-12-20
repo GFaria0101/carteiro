@@ -12,6 +12,9 @@ EDGE_URL="${EDGE_URL:-http://localhost:8080}"
 API_KEY="${API_KEY:-loja-demo-key}"
 # Como executar comandos no contêiner do mailbox-worker (Compose por padrão; no Kubernetes, kubectl exec)
 WORKER_EXEC="${WORKER_EXEC:-docker compose exec -T mailbox-worker}"
+# Portal de operação (Apache); vazio pula as verificações do portal (ex.: no kind, onde ele não roda)
+PORTAL_URL="${PORTAL_URL:-}"
+PORTAL_AUTH="${PORTAL_AUTH:-ops:ops}"
 RUN_ID="e2e-$(date +%s)-$RANDOM"
 
 body() { printf '{"to":"%s","subject":"%s","text":"%s"}' "$1" "$2" "${3:-Mensagem do teste de ponta a ponta.}"; }
@@ -72,5 +75,16 @@ codes=$(curl -s --parallel --parallel-immediate --parallel-max 100 -o /dev/null 
   -H "X-Api-Key: rate-$RUN_ID" "$EDGE_URL/v1/messages/00000000-0000-0000-0000-000000000000?n=[1-300]")
 grep -q '^429$' <<<"$codes" || fail "nenhuma resposta 429 em 300 requisições simultâneas"
 ok "$(grep -c '^429$' <<<"$codes") de 300 recusadas com 429"
+
+if [[ -n "$PORTAL_URL" ]]; then
+  log "portal de operação (Apache)"
+  code=$(curl -s -o /dev/null -w '%{http_code}' "$PORTAL_URL/")
+  [[ "$code" == 401 ]] || fail "portal sem login devolveu $code"
+  code=$(curl -s -o /dev/null -w '%{http_code}' -H 'X-WEBAUTH-USER: admin' "$PORTAL_URL/grafana/api/user")
+  [[ "$code" == 401 ]] || fail "cabeçalho X-WEBAUTH-USER forjado devolveu $code"
+  user=$(curl -fsS -u "$PORTAL_AUTH" "$PORTAL_URL/grafana/api/user")
+  [[ "$(json_get "$user" login)" == "${PORTAL_AUTH%%:*}" ]] || fail "Grafana não recebeu o usuário do portal: $user"
+  ok "401 sem login, cabeçalho forjado recusado, usuário repassado ao Grafana"
+fi
 
 log "tudo certo"

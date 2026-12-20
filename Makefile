@@ -44,7 +44,7 @@ down: ## Derruba o ambiente e apaga os volumes
 	docker compose --profile logs down --volumes --remove-orphans
 
 e2e: ## Teste de ponta a ponta contra o ambiente em execução
-	./scripts/e2e.sh
+	PORTAL_URL=$${PORTAL_URL:-http://localhost:8090} ./scripts/e2e.sh
 
 ## ---------- infraestrutura ----------
 .PHONY: lint-infra lint-shell lint-k8s lint-ansible lint-puppet lint-terraform test-terraform dashboard-check

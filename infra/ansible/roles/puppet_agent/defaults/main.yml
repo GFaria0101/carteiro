@@ -3,3 +3,5 @@
 puppet_agent_release_deb: "https://apt.voxpupuli.org/openvox8-release-ubuntu{{ ansible_facts['distribution_version'] }}.deb"
 puppet_agent_package: openvox-agent
 puppet_agent_runinterval: 30m
+# Papel do nó no Puppet, gravado no pedido de certificado (extensão pp_role) e lido em manifests/site.pp
+puppet_agent_role: ""

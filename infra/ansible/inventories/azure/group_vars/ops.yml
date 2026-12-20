@@ -12,3 +12,4 @@ apache_portal_users:
 jenkins_agent_controller_url: https://jenkins.interno.carteiro.dev
 jenkins_agent_name: ops-azure
 jenkins_agent_secret: "{{ vault_jenkins_agent_secret }}"
+puppet_agent_role: ops

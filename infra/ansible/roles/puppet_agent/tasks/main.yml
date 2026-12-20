@@ -9,6 +9,18 @@
     state: present
     update_cache: true
 
+- name: Papel do nó no pedido de certificado (pp_role)
+  ansible.builtin.copy:
+    dest: /etc/puppetlabs/puppet/csr_attributes.yaml
+    content: |
+      # Gerenciado pelo Ansible. Lido só no primeiro pedido de certificado.
+      extension_requests:
+        pp_role: {{ puppet_agent_role }}
+    owner: root
+    group: root
+    mode: "0640"
+  when: puppet_agent_role | length > 0
+
 - name: Configurar puppet.conf
   ansible.builtin.template:
     src: puppet.conf.j2

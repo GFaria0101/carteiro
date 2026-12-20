@@ -109,7 +109,7 @@ e2e:compose:
     - for s in api dispatcher mailbox-worker; do docker pull "$IMAGE_PREFIX-$s:$VERSION"; done
     # No dind as portas publicadas ficam no host "docker", por isso a borda escuta em 0.0.0.0
     - BIND_ADDRESS=0.0.0.0 CARTEIRO_IMAGE_PREFIX=$IMAGE_PREFIX CARTEIRO_VERSION=$VERSION docker compose up -d --no-build --wait
-    - EDGE_URL=http://docker:8080 make e2e
+    - EDGE_URL=http://docker:8080 PORTAL_URL=http://docker:8090 make e2e
   after_script:
     - docker compose ps -a
     - docker compose logs --no-color --tail=200 > compose.log || true
