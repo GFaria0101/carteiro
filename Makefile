@@ -85,6 +85,6 @@ dashboard-check: ## Falha se o dashboard ou as cópias geradas estiverem desatua
 .PHONY: test-ansible-portal
 test-ansible-portal: ## Aplica o papel apache_portal na máquina local e testa (só em VM/runner descartável)
 	cd infra/ansible && ansible-galaxy collection install -r requirements.yml -p collections >/dev/null && \
-	  ansible-playbook -i localhost, -c local tests/portal-local.yml && \
-	  ansible-playbook -i localhost, -c local tests/portal-local.yml | tee /tmp/portal-2.log && \
+	  ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 tests/portal-local.yml && \
+	  ansible-playbook -i localhost, -c local -e ansible_python_interpreter=/usr/bin/python3 tests/portal-local.yml | tee /tmp/portal-2.log && \
 	  grep -Eq 'changed=0 ' /tmp/portal-2.log
