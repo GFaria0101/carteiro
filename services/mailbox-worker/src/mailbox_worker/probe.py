@@ -50,12 +50,16 @@ class Probe:
         if result.success:
             metrics.PROBE_LAST_SUCCESS.set_to_current_time()
             metrics.PROBE_E2E.observe(result.latency or 0)
-            log.info("sonda ok", extra={"message.id": result.message_id, "probe.latency_s": result.latency})
+            log.info("sonda ok", extra={"carteiro.message_id": result.message_id, "probe.latency_s": result.latency})
         else:
             metrics.PROBE_FAILURES.labels(result.stage).inc()
             log.warning(
                 "sonda falhou",
-                extra={"probe.stage": result.stage, "message.id": result.message_id, "error.message": result.detail},
+                extra={
+                    "probe.stage": result.stage,
+                    "carteiro.message_id": result.message_id,
+                    "error.message": result.detail,
+                },
             )
         return result
 

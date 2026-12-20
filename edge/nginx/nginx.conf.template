@@ -1,0 +1,94 @@
+# Borda pública do Carteiro: única porta exposta para os sistemas clientes.
+# Limita a taxa por chave de API, corta corpos grandes antes da API e gera log JSON (ECS) para o Kibana.
+worker_processes auto;
+pid /tmp/nginx.pid;
+
+events {
+    worker_connections 2048;
+}
+
+http {
+    server_tokens off;
+    include /etc/nginx/mime.types;
+    default_type application/json;
+
+    client_body_temp_path /tmp/client_body;
+    proxy_temp_path /tmp/proxy;
+    fastcgi_temp_path /tmp/fastcgi;
+    uwsgi_temp_path /tmp/uwsgi;
+    scgi_temp_path /tmp/scgi;
+
+    # Repassa o X-Request-Id do cliente ou cria um: o mesmo id aparece no log da borda e da API
+    map $http_x_request_id $req_id {
+        default $http_x_request_id;
+        ""      $request_id;
+    }
+
+    # Cota por chave de API; sem chave, por IP (a API recusa com 401 de qualquer forma)
+    map $http_x_api_key $limit_key {
+        default $http_x_api_key;
+        ""      $binary_remote_addr;
+    }
+    limit_req_zone $limit_key zone=per_client:10m rate=${RATE_LIMIT_RPS}r/s;
+    limit_req_status 429;
+    limit_req_log_level warn;
+
+    log_format ecs escape=json
+        '{"@timestamp":"$time_iso8601","service.name":"carteiro-edge","ecs.version":"8.11",'
+        '"http.request.id":"$req_id","http.request.method":"$request_method","url.path":"$uri",'
+        '"http.response.status_code":$status,"http.response.body.bytes":$body_bytes_sent,'
+        '"event.duration_s":$request_time,"upstream.response_time":"$upstream_response_time",'
+        '"source.ip":"$remote_addr","user_agent.original":"$http_user_agent"}';
+    access_log /dev/stdout ecs;
+    error_log /dev/stderr warn;
+
+    sendfile on;
+    keepalive_timeout 30s;
+
+    upstream api {
+        server ${API_UPSTREAM};
+        keepalive 32;
+    }
+
+    server {
+        listen 8080;
+        server_name _;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Request-Id $req_id always;
+
+        location /v1/ {
+            limit_req zone=per_client burst=${RATE_LIMIT_BURST} nodelay;
+            client_max_body_size 256k;
+
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header Host $host;
+            proxy_set_header X-Request-Id $req_id;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_connect_timeout 2s;
+            proxy_read_timeout 15s;
+            proxy_pass http://api;
+        }
+
+        location = /healthz {
+            access_log off;
+            return 200 '{"status":"UP"}';
+        }
+
+        # Actuator e qualquer outra rota da API não são publicados
+        location / {
+            return 404 '{"status":404,"title":"Not Found"}';
+        }
+    }
+
+    # stub_status para o nginx-prometheus-exporter; não é publicado fora da rede interna
+    server {
+        listen 8081;
+        access_log off;
+        location = /stub_status {
+            stub_status;
+        }
+    }
+}

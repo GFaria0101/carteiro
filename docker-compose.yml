@@ -1,0 +1,332 @@
+# Ambiente local completo do Carteiro.
+#   docker compose up -d --build --wait            serviços, borda, métricas e alertas
+#   docker compose --profile logs up -d --wait     + Elasticsearch, Kibana e Filebeat
+# Portas publicadas só em 127.0.0.1. Credenciais abaixo são de desenvolvimento.
+name: carteiro
+
+# Serviços cujos logs vão para o Kibana. json-file explícito: o Docker 29 usa o driver "local" por
+# padrão, um formato binário que o Filebeat não lê.
+x-logs: &logs
+  labels:
+    carteiro.logs: "true"
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  # ---------- dados e mensageria ----------
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: carteiro
+      POSTGRES_USER: carteiro
+      POSTGRES_PASSWORD: carteiro
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carteiro -d carteiro"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: dispatcher
+      MYSQL_USER: carteiro
+      MYSQL_PASSWORD: carteiro
+    ports: ["127.0.0.1:3306:3306"]
+    volumes: [mysqldata:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -ucarteiro -pcarteiro --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:4.1.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,HOST://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,HOST://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Tópicos só nascem pelo script, com partições e retenção definidas
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    ports: ["127.0.0.1:29092:29092"]
+    volumes: [kafkadata:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  kafka-init:
+    image: apache/kafka:4.1.1
+    depends_on:
+      kafka: {condition: service_healthy}
+    entrypoint: ["/bin/bash", "/scripts/create-topics.sh"]
+    volumes: ["./infra/kafka/create-topics.sh:/scripts/create-topics.sh:ro"]
+    restart: "no"
+
+  # Servidor de e-mail de teste: SMTP 3025, IMAP 3143, POP3 3110 (aceita qualquer destinatário)
+  greenmail:
+    image: greenmail/standalone:2.1.8
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.setup.test.pop3
+        -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users.login=email -Dgreenmail.verbose=false
+        -Dgreenmail.users=canary:canary@carteiro.local,bounces:bounces@carteiro.local,ops:ops@carteiro.local
+    ports:
+      - "127.0.0.1:3025:3025"
+      - "127.0.0.1:3143:3143"
+      - "127.0.0.1:3110:3110"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "for p in 3025 3143 3110; do exec 3<>/dev/tcp/127.0.0.1/$$p || exit 1; done"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ---------- serviços do Carteiro ----------
+  api:
+    <<: *logs
+    image: ${CARTEIRO_IMAGE_PREFIX:-ghcr.io/gfaria0101/carteiro}-api:${CARTEIRO_VERSION:-dev}
+    build:
+      context: ./services/api
+      args: {VERSION: "${CARTEIRO_VERSION:-dev}"}
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka-init: {condition: service_completed_successfully}
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE-local}
+      DB_URL: jdbc:postgresql://postgres:5432/carteiro
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+      LOGGING_STRUCTURED_ECS_SERVICE_NAME: carteiro-api
+      LOGGING_STRUCTURED_ECS_SERVICE_VERSION: ${CARTEIRO_VERSION:-dev}
+
+  dispatcher:
+    <<: *logs
+    image: ${CARTEIRO_IMAGE_PREFIX:-ghcr.io/gfaria0101/carteiro}-dispatcher:${CARTEIRO_VERSION:-dev}
+    build:
+      context: ./services/dispatcher
+      args: {VERSION: "${CARTEIRO_VERSION:-dev}"}
+    depends_on:
+      mysql: {condition: service_healthy}
+      greenmail: {condition: service_healthy}
+      kafka-init: {condition: service_completed_successfully}
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      MYSQL_DSN: carteiro:carteiro@tcp(mysql:3306)/dispatcher
+      SMTP_HOST: greenmail
+      SMTP_PORT: "3025"
+      WORKERS: "3"
+      MAX_ATTEMPTS: "5"
+
+  mailbox-worker:
+    <<: *logs
+    image: ${CARTEIRO_IMAGE_PREFIX:-ghcr.io/gfaria0101/carteiro}-mailbox-worker:${CARTEIRO_VERSION:-dev}
+    build:
+      context: ./services/mailbox-worker
+      args: {VERSION: "${CARTEIRO_VERSION:-dev}"}
+    depends_on:
+      nginx: {condition: service_healthy}
+      greenmail: {condition: service_healthy}
+    environment:
+      # A sonda entra pela borda, como um cliente real
+      API_URL: http://nginx:8080
+      PROBE_API_KEY: probe-demo-key
+      MAIL_HOST: greenmail
+      KAFKA_BROKERS: kafka:9092
+      PROBE_INTERVAL: "30"
+      BOUNCE_INTERVAL: "10"
+
+  # ---------- borda e portal ----------
+  nginx:
+    <<: *logs
+    image: nginx:1.29-alpine
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx
+      API_UPSTREAM: api:8080
+      RATE_LIMIT_RPS: "50"
+      RATE_LIMIT_BURST: "100"
+    volumes: ["./edge/nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro"]
+    ports: ["127.0.0.1:8080:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  apache:
+    <<: *logs
+    image: httpd:2.4-alpine
+    entrypoint: ["/bin/sh", "/usr/local/bin/ops-entrypoint.sh"]
+    environment:
+      OPS_SERVER_NAME: localhost
+      OPS_USER: ${OPS_USER:-ops}
+      OPS_PASSWORD: ${OPS_PASSWORD:-ops}
+      GRAFANA_UPSTREAM: grafana:3000
+      PROMETHEUS_UPSTREAM: prometheus:9090
+      ALERTMANAGER_UPSTREAM: alertmanager:9093
+      KIBANA_UPSTREAM: kibana:5601
+    volumes:
+      - ./edge/apache/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro
+      - ./edge/apache/htdocs:/usr/local/apache2/htdocs:ro
+      - ./edge/apache/docker-entrypoint.sh:/usr/local/bin/ops-entrypoint.sh:ro
+    ports: ["127.0.0.1:8090:8080"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------- métricas e alertas ----------
+  prometheus:
+    image: prom/prometheus:v3.8.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --web.external-url=http://localhost:8090/prometheus/
+      - --web.route-prefix=/prometheus
+      - --enable-feature=expand-external-labels
+      - --storage.tsdb.retention.time=7d
+    environment:
+      ENVIRONMENT: local
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/rules:/etc/prometheus/rules:ro
+      - promdata:/prometheus
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9090/prometheus/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  alertmanager:
+    image: prom/alertmanager:v0.29.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --web.external-url=http://localhost:8090/alertmanager/
+      - --web.route-prefix=/alertmanager
+    volumes: ["./observability/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9093/alertmanager/-/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  grafana:
+    image: grafana/grafana:12.3.0
+    environment:
+      GF_SERVER_ROOT_URL: http://localhost:8090/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      # O Apache autentica; o Grafana só aceita o cabeçalho vindo da rede interna
+      GF_AUTH_PROXY_ENABLED: "true"
+      GF_AUTH_PROXY_HEADER_NAME: X-WEBAUTH-USER
+      GF_AUTH_PROXY_AUTO_SIGN_UP: "true"
+      GF_AUTH_PROXY_WHITELIST: 172.16.0.0/12, 10.0.0.0/8, 192.168.0.0/16
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_USERS_AUTO_ASSIGN_ORG_ROLE: Editor
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/carteiro.json
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/grafana/api/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    command: ["--kafka.server=kafka:9092"]
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+    restart: unless-stopped
+
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.5.1
+    command: ["--nginx.scrape-uri=http://nginx:8081/stub_status"]
+    depends_on:
+      nginx: {condition: service_healthy}
+
+  apache-exporter:
+    # A Bitnami só publica "latest" gratuitamente; fixe por digest em ambientes compartilhados
+    image: bitnami/apache-exporter:latest
+    command: ["--scrape_uri=http://apache:8080/server-status?auto"]
+    depends_on:
+      apache: {condition: service_healthy}
+
+  # ---------- logs (perfil "logs") ----------
+  elasticsearch:
+    profiles: [logs]
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.2.3
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    mem_limit: 1536m
+    volumes: [esdata:/usr/share/elasticsearch/data]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health | grep -qv '\"status\":\"red\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  kibana:
+    profiles: [logs]
+    image: docker.elastic.co/kibana/kibana:9.2.3
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      SERVER_BASEPATH: /kibana
+      SERVER_REWRITEBASEPATH: "true"
+      SERVER_PUBLICBASEURL: http://localhost:8090/kibana
+      TELEMETRY_OPTIN: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5601/kibana/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+
+  kibana-setup:
+    profiles: [logs]
+    image: curlimages/curl:8.17.0
+    depends_on:
+      kibana: {condition: service_healthy}
+    entrypoint: ["/bin/sh", "/setup.sh"]
+    volumes: ["./observability/kibana/setup.sh:/setup.sh:ro"]
+    restart: "no"
+
+  filebeat:
+    profiles: [logs]
+    image: docker.elastic.co/beats/filebeat:9.2.3
+    user: root
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+    volumes:
+      - ./observability/filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - filebeatdata:/usr/share/filebeat/data
+
+volumes:
+  pgdata:
+  mysqldata:
+  kafkadata:
+  promdata:
+  esdata:
+  filebeatdata:

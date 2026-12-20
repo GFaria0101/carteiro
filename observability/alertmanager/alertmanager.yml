@@ -1,0 +1,23 @@
+# Alertas por e-mail via SMTP. Localmente vão para a caixa ops@carteiro.local do GreenMail (leia via IMAP).
+global:
+  smtp_smarthost: greenmail:3025
+  smtp_from: alertas@carteiro.local
+  smtp_require_tls: false
+  resolve_timeout: 5m
+
+route:
+  receiver: ops-email
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="info"]
+      receiver: "null"
+
+receivers:
+  - name: ops-email
+    email_configs:
+      - to: ops@carteiro.local
+        send_resolved: true
+  - name: "null"

@@ -60,7 +60,11 @@ class BounceProcessor:
             for b in bounces:
                 log.info(
                     "bounce publicado",
-                    extra={"message.id": b.message_id, "dsn.status": b.status, "bounce.permanent": b.permanent},
+                    extra={
+                        "carteiro.message_id": b.message_id,
+                        "dsn.status": b.status,
+                        "bounce.permanent": b.permanent,
+                    },
                 )
         return published
 

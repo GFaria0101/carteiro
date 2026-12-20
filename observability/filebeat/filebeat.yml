@@ -1,0 +1,36 @@
+# Coleta os logs JSON (ECS) dos contêineres do Carteiro e envia ao Elasticsearch.
+# Lê todos os logs de contêiner do host e mantém só os eventos cujo service.name começa com "carteiro":
+# todos os serviços (API, dispatcher, worker, Nginx e Apache) já escrevem nesse formato.
+filebeat.inputs:
+  - type: filestream
+    id: docker-containers
+    paths:
+      - /var/lib/docker/containers/*/*-json.log
+    parsers:
+      - container:
+          stream: all
+    prospector.scanner.check_interval: 5s
+
+processors:
+  # Linha JSON → campos do documento. Linhas que não são JSON ficam em "message" e são descartadas abaixo.
+  - decode_json_fields:
+      fields: ["message"]
+      target: ""
+      overwrite_keys: true
+      add_error_key: false
+      expand_keys: true
+  - drop_event:
+      when:
+        not:
+          regexp:
+            service.name: "^carteiro"
+  - drop_fields:
+      fields: ["agent.ephemeral_id", "log.file", "log.offset", "input.type"]
+      ignore_missing: true
+
+output.elasticsearch:
+  hosts: ["${ELASTICSEARCH_HOSTS:http://elasticsearch:9200}"]
+
+setup.ilm.enabled: true
+setup.template.enabled: true
+logging.level: warning

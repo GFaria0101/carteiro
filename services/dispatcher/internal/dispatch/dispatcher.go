@@ -100,7 +100,7 @@ func (d *Dispatcher) HandleOutbound(ctx context.Context, key string, value []byt
 	if _, err := uuid.Parse(msg.MessageID); err != nil {
 		return d.deadLetter(ctx, key, value, "messageId não é UUID")
 	}
-	log := d.log.With("message.id", msg.MessageID, "client", msg.Client)
+	log := d.log.With("carteiro.message_id", msg.MessageID, "client", msg.Client)
 
 	del, err := d.store.Begin(ctx, msg.MessageID, msg.To)
 	if err != nil {
@@ -203,7 +203,7 @@ func (d *Dispatcher) HandleBounce(ctx context.Context, key string, value []byte)
 		return fmt.Errorf("buscar entrega: %w", err)
 	}
 	if !found || !permanent {
-		d.log.Info("bounce registrado sem mudança de estado", "message.id", b.MessageID, "known", found, "dsn.status", b.Status)
+		d.log.Info("bounce registrado sem mudança de estado", "carteiro.message_id", b.MessageID, "known", found, "dsn.status", b.Status)
 		return nil
 	}
 	if del.Status != StatusBounced {

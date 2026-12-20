@@ -55,4 +55,5 @@ def build(
 def send(cfg: Config, message_id: str, recipient: str, status: str = "5.1.1") -> None:
     msg = build(message_id, recipient, cfg.bounce_mailbox.user, status)
     with smtplib.SMTP(cfg.mail_host, cfg.smtp_port, timeout=cfg.mail_timeout) as smtp:
-        smtp.send_message(msg, from_addr="", to_addrs=[cfg.bounce_mailbox.user])
+        # DSNs reais usam remetente nulo (MAIL FROM:<>), mas o GreenMail o recusa
+        smtp.send_message(msg, from_addr="mailer-daemon@mx.exemplo.test", to_addrs=[cfg.bounce_mailbox.user])
