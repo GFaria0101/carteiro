@@ -5,7 +5,7 @@ COPY pom.xml .
 # .mvn/maven.config: novas tentativas quando o Maven Central responde 429
 COPY .mvn .mvn
 # Camada só com as dependências: muda apenas quando o pom muda
-RUN mvn -B -q dependency:go-offline
+RUN mvn -B -ntp dependency:go-offline
 COPY src src
 RUN mvn -B -q package -DskipTests
 
