@@ -1,0 +1,7 @@
+environment                = "prod"
+location                   = "brazilsouth"
+aks_admin_group_object_ids = ["00000000-0000-0000-0000-000000000000"]
+ops_admin_ssh_public_key   = "ssh-ed25519 AAAA... carteiro-ops"
+ops_ssh_allowed_cidrs      = ["203.0.113.0/24"]
+alert_email                = "ops@carteiro.dev"
+# Segredos (smtp_username, smtp_password, *_mailbox_password) vêm de TF_VAR_* no pipeline
