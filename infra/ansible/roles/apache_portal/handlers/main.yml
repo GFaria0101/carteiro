@@ -1,0 +1,10 @@
+# Valida a configuração antes de recarregar: um erro de sintaxe não derruba o portal em produção
+- name: Recarregar Apache
+  ansible.builtin.command: apache2ctl configtest
+  changed_when: true
+  notify: Aplicar recarga do Apache
+
+- name: Aplicar recarga do Apache
+  ansible.builtin.service:
+    name: apache2
+    state: reloaded

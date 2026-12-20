@@ -1,0 +1,14 @@
+<%- | Stdlib::Port $port, Array[String[1]] $allow_groups | -%>
+# Gerenciado pelo Puppet (profile::ssh)
+Port <%= $port %>
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+AllowGroups <%= $allow_groups.join(' ') %>
+MaxAuthTries 3
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2
+X11Forwarding no
+AllowAgentForwarding no

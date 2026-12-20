@@ -1,0 +1,4 @@
+- name: Reiniciar agente do Puppet
+  ansible.builtin.service:
+    name: puppet
+    state: restarted

@@ -1,0 +1,9 @@
+galaxy_info:
+  author: GFaria0101
+  description: Pacotes básicos que os outros papéis esperam
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies: []

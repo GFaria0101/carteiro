@@ -22,3 +22,5 @@ crash.log
 .vscode/
 *.iml
 .DS_Store
+infra/ansible/collections/
+infra/puppet/modules/

@@ -1,0 +1,10 @@
+jenkins_agent_user: jenkins
+jenkins_agent_home: /var/lib/jenkins-agent
+jenkins_agent_controller_url: http://jenkins.local:8080
+jenkins_agent_name: ops
+jenkins_agent_secret: ""
+jenkins_agent_java_package: openjdk-21-jre-headless
+jenkins_agent_extra_packages:
+  - docker.io
+  - git
+  - make

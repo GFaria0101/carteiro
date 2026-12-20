@@ -1,0 +1,12 @@
+---
+version: 5
+defaults:
+  datadir: data
+  data_hash: yaml_data
+hierarchy:
+  - name: Por nó
+    path: "nodes/%{trusted.certname}.yaml"
+  - name: Por papel
+    path: "roles/%{trusted.extensions.pp_role}.yaml"
+  - name: Comum
+    path: common.yaml

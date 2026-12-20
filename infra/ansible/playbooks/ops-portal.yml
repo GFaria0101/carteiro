@@ -1,0 +1,5 @@
+- name: Portal de operação com Apache
+  hosts: ops
+  become: true
+  roles:
+    - role: apache_portal

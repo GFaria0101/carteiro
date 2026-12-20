@@ -1,0 +1,8 @@
+- name: Base da VM de operação
+  ansible.builtin.import_playbook: playbooks/base.yml
+
+- name: Portal de operação (Apache)
+  ansible.builtin.import_playbook: playbooks/ops-portal.yml
+
+- name: Agente do Jenkins
+  ansible.builtin.import_playbook: playbooks/jenkins-agent.yml

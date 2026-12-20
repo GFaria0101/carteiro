@@ -1,0 +1,18 @@
+---
+profile::base::timezone: America/Sao_Paulo
+profile::base::packages:
+  - htop
+  - vim-tiny
+  - auditd
+profile::ssh::allow_groups:
+  - carteiro-admins
+profile::ssh::port: 22
+profile::time::servers:
+  - time.windows.com
+  - a.ntp.br
+profile::node_exporter::version: 1.10.2
+profile::node_exporter::listen: ':9100'
+profile::base::admins:
+  carteiro:
+    uid: 1000
+    ssh_keys: []

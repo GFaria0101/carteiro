@@ -1,0 +1,25 @@
+- name: Repositório OpenVox (pacote de release)
+  ansible.builtin.apt:
+    deb: "{{ puppet_agent_release_deb }}"
+    state: present
+
+- name: Instalar o agente
+  ansible.builtin.apt:
+    name: "{{ puppet_agent_package }}"
+    state: present
+    update_cache: true
+
+- name: Configurar puppet.conf
+  ansible.builtin.template:
+    src: puppet.conf.j2
+    dest: /etc/puppetlabs/puppet/puppet.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar agente do Puppet
+
+- name: Agente habilitado e em execução
+  ansible.builtin.service:
+    name: puppet
+    state: started
+    enabled: true

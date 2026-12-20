@@ -1,0 +1,10 @@
+galaxy_info:
+  author: GFaria0101
+  description: Portal de operação com Apache httpd (Basic Auth na frente de Grafana, Prometheus, Alertmanager e Kibana)
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies:
+  - role: common

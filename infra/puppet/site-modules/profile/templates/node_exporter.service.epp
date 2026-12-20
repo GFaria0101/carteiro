@@ -1,0 +1,16 @@
+<%- | String[1] $listen | -%>
+# Gerenciado pelo Puppet (profile::node_exporter)
+[Unit]
+Description=Prometheus node_exporter
+After=network-online.target
+
+[Service]
+User=node_exporter
+ExecStart=/opt/node_exporter/node_exporter --web.listen-address=<%= $listen %> --collector.systemd
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

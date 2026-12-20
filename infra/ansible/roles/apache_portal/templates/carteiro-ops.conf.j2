@@ -1,0 +1,54 @@
+# {{ ansible_managed }}
+# Mesmo desenho do portal do Compose (edge/apache/httpd.conf), no layout do Apache do Ubuntu.
+<VirtualHost *:80>
+    ServerName {{ apache_portal_server_name }}
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !^/server-status
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+    <Location /server-status>
+        SetHandler server-status
+        Require ip {{ apache_portal_status_allow | join(' ') }}
+    </Location>
+</VirtualHost>
+
+<VirtualHost *:{{ apache_portal_listen_https }}>
+    ServerName {{ apache_portal_server_name }}
+    DocumentRoot /var/www/html
+
+    SSLEngine on
+    SSLCertificateFile {{ apache_portal_tls_cert }}
+    SSLCertificateKeyFile {{ apache_portal_tls_key }}
+    SSLProtocol -all +TLSv1.2 +TLSv1.3
+    Header always set Strict-Transport-Security "max-age=31536000"
+    Header always set X-Frame-Options SAMEORIGIN
+    Header always set X-Content-Type-Options nosniff
+
+    ProxyRequests Off
+    ProxyPreserveHost On
+
+    <Location />
+        AuthType Basic
+        AuthName "Carteiro - operacao"
+        AuthBasicProvider file
+        AuthUserFile {{ apache_portal_htpasswd }}
+        Require valid-user
+    </Location>
+
+    RequestHeader unset X-WEBAUTH-USER
+{% for name, url in apache_portal_upstreams.items() %}
+    <Location /{{ name }}/>
+{% if name == 'grafana' %}
+        RequestHeader set X-WEBAUTH-USER "expr=%{REMOTE_USER}"
+        ProxyPass {{ url }}/{{ name }}/ upgrade=websocket disablereuse=On
+{% else %}
+        ProxyPass {{ url }}/{{ name }}/ disablereuse=On
+{% endif %}
+        ProxyPassReverse {{ url }}/{{ name }}/
+    </Location>
+{% endfor %}
+
+    ErrorLog ${APACHE_LOG_DIR}/carteiro-ops-error.log
+    LogFormat "{\"@timestamp\":\"%{%Y-%m-%dT%H:%M:%S}t%{%z}t\",\"service.name\":\"carteiro-ops-portal\",\"user.name\":\"%u\",\"http.request.method\":\"%m\",\"url.path\":\"%U\",\"http.response.status_code\":%>s,\"event.duration_us\":%D,\"source.ip\":\"%a\"}" carteiro_ecs
+    CustomLog ${APACHE_LOG_DIR}/carteiro-ops-access.log carteiro_ecs
+</VirtualHost>

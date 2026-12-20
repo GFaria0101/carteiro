@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[main]
+server = {{ puppet_server }}
+environment = {{ puppet_environment }}
+
+[agent]
+runinterval = {{ puppet_agent_runinterval }}
+report = true
+# O papel da máquina vem da tag da VM no Terraform (puppet-role), exposto como fato confiável
+certname = {{ inventory_hostname }}

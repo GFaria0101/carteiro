@@ -1,0 +1,5 @@
+- name: Agente do Jenkins para os pipelines de infraestrutura
+  hosts: ops
+  become: true
+  roles:
+    - role: jenkins_agent

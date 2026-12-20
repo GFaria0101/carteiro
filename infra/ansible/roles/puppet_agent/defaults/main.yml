@@ -1,0 +1,5 @@
+# OpenVox é a distribuição comunitária do Puppet (mesma linguagem, mesmos módulos e o mesmo servidor).
+# O pacote de release configura o repositório APT e a chave de assinatura.
+puppet_agent_release_deb: "https://apt.voxpupuli.org/openvox8-release-ubuntu{{ ansible_facts['distribution_version'] }}.deb"
+puppet_agent_package: openvox-agent
+puppet_agent_runinterval: 30m

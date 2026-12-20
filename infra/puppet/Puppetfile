@@ -1,0 +1,4 @@
+# Módulos externos (r10k/g10k). Os perfis do Carteiro ficam em site-modules/.
+forge 'https://forge.puppet.com'
+
+mod 'puppetlabs-stdlib', '9.7.0'

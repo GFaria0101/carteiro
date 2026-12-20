@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Mantém os manifestos do Kubernetes em sincronia com as fontes únicas do repositório.
+"""Mantém cópias e arquivos gerados em sincronia com as fontes únicas do repositório.
 
 - edge/nginx/nginx.conf.template      → deploy/k8s/base/edge/nginx.conf.template
 - infra/kafka/create-topics.sh        → deploy/k8s/overlays/local/deps/create-topics.sh
 - observability/prometheus/rules/*.yml → deploy/k8s/components/monitoring/prometheusrule.yaml
 - observability/grafana/dashboards/*.json → deploy/k8s/components/monitoring/grafana-dashboard.yaml
+- edge/apache/htdocs/index.html       → infra/ansible/roles/apache_portal/files/index.html
 
-O Kustomize não lê arquivos fora da pasta do kustomization (e o ArgoCD também não, por padrão), por
-isso as cópias. Uso: python3 scripts/sync_k8s_assets.py [--check]
+O Kustomize não lê arquivos fora da pasta do kustomization (o ArgoCD também não, por padrão) e um
+papel do Ansible deve ser autocontido, por isso as cópias. Uso: python3 scripts/sync_assets.py [--check]
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MON = ROOT / "deploy/k8s/components/monitoring"
-HEADER = "# GERADO por scripts/sync_k8s_assets.py a partir de {src}. Não edite à mão.\n"
+HEADER = "# GERADO por scripts/sync_assets.py a partir de {src}. Não edite à mão.\n"
 
 
 def indent(text: str, spaces: int) -> str:
@@ -72,6 +73,7 @@ def outputs() -> dict[pathlib.Path, str]:
         ROOT / "deploy/k8s/overlays/local/deps/create-topics.sh": read("infra/kafka/create-topics.sh"),
         MON / "prometheusrule.yaml": prometheus_rule(),
         MON / "grafana-dashboard.yaml": grafana_dashboard(),
+        ROOT / "infra/ansible/roles/apache_portal/files/index.html": read("edge/apache/htdocs/index.html"),
     }
 
 
@@ -85,10 +87,11 @@ def main() -> int:
         if check:
             stale.append(str(path.relative_to(ROOT)))
         else:
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8", newline="\n")
             print(f"atualizado {path.relative_to(ROOT)}")
     if stale:
-        print("desatualizados (rode python3 scripts/sync_k8s_assets.py):\n  " + "\n  ".join(stale), file=sys.stderr)
+        print("desatualizados (rode python3 scripts/sync_assets.py):\n  " + "\n  ".join(stale), file=sys.stderr)
         return 1
     return 0
 

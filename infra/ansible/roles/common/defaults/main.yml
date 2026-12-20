@@ -1,0 +1,7 @@
+common_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - jq
+  - python3-passlib
+  - unzip

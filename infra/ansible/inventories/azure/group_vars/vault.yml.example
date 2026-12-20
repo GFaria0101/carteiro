@@ -1,0 +1,4 @@
+# Copie para vault.yml e criptografe: ansible-vault encrypt inventories/azure/group_vars/vault.yml
+# No Jenkins, a senha do vault vem da credencial "ansible-vault-password".
+vault_apache_portal_ops_password: troque-me
+vault_jenkins_agent_secret: troque-me

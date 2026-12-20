@@ -1,0 +1,14 @@
+# Portal de operação: os destinos são os Services internos do AKS (LoadBalancer interno)
+apache_portal_server_name: ops.interno.carteiro.dev
+apache_portal_upstreams:
+  grafana: http://10.40.16.20:80
+  prometheus: http://10.40.16.21:9090
+  alertmanager: http://10.40.16.22:9093
+  kibana: http://10.40.16.23:5601
+apache_portal_users:
+  - name: ops
+    password: "{{ vault_apache_portal_ops_password }}"
+
+jenkins_agent_controller_url: https://jenkins.interno.carteiro.dev
+jenkins_agent_name: ops-azure
+jenkins_agent_secret: "{{ vault_jenkins_agent_secret }}"

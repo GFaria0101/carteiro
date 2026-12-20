@@ -1,0 +1,3 @@
+carteiro_environment: prod
+puppet_server: puppet.interno.carteiro.dev
+puppet_environment: production

@@ -1,0 +1,25 @@
+apache_portal_server_name: ops.local
+apache_portal_listen_https: 443
+apache_portal_htpasswd: /etc/apache2/carteiro-ops.htpasswd
+# Certificado: caminhos de um certificado emitido pela CA interna; sem eles, gera um autoassinado
+apache_portal_tls_cert: /etc/ssl/certs/carteiro-ops.crt
+apache_portal_tls_key: /etc/ssl/private/carteiro-ops.key
+apache_portal_self_signed: true
+apache_portal_upstreams:
+  grafana: http://127.0.0.1:3000
+  prometheus: http://127.0.0.1:9090
+  alertmanager: http://127.0.0.1:9093
+  kibana: http://127.0.0.1:5601
+apache_portal_users: []
+apache_portal_status_allow:
+  - 127.0.0.1
+  - 10.0.0.0/8
+apache_portal_modules:
+  - ssl
+  - headers
+  - rewrite
+  - proxy
+  - proxy_http
+  - auth_basic
+  - authn_file
+  - status

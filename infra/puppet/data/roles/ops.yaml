@@ -1,0 +1,5 @@
+---
+# A VM de operação recebe tráfego HTTP do portal e do agente do Jenkins: limites um pouco maiores
+profile::sysctl::settings:
+  net.core.somaxconn: 1024
+  net.ipv4.tcp_fin_timeout: 15

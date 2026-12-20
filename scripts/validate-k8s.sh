@@ -11,7 +11,7 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
 log "cópias e arquivos gerados em sincronia"
-"$PY" scripts/sync_k8s_assets.py --check
+"$PY" scripts/sync_assets.py --check
 
 for overlay in deploy/k8s/overlays/*/; do
   name=$(basename "$overlay")

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carteiro · operação</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 760px; margin: 3rem auto; padding: 0 1rem; line-height: 1.5; }
+    h1 { margin-bottom: .2rem; }
+    p.lead { margin-top: 0; opacity: .75; }
+    ul { list-style: none; padding: 0; display: grid; gap: .75rem; }
+    a.card { display: block; padding: 1rem 1.2rem; border: 1px solid #8884; border-radius: 10px; text-decoration: none; color: inherit; }
+    a.card:hover { border-color: #3b82f6; }
+    a.card strong { display: block; font-size: 1.05rem; }
+    a.card span { opacity: .75; font-size: .92rem; }
+    footer { margin-top: 2rem; font-size: .85rem; opacity: .6; }
+  </style>
+</head>
+<body>
+  <h1>Carteiro · operação</h1>
+  <p class="lead">Portal interno da plataforma de e-mails transacionais.</p>
+  <ul>
+    <li><a class="card" href="/grafana/d/carteiro-overview/carteiro"><strong>Grafana</strong>
+      <span>Painel geral: aceitação, entrega, sonda sintética, consumo do Kafka e borda.</span></a></li>
+    <li><a class="card" href="/prometheus/alerts"><strong>Prometheus</strong>
+      <span>Regras de alerta e consultas PromQL.</span></a></li>
+    <li><a class="card" href="/alertmanager/"><strong>Alertmanager</strong>
+      <span>Alertas ativos e silêncios. Notificações vão por e-mail para ops@carteiro.local.</span></a></li>
+    <li><a class="card" href="/kibana/app/discover"><strong>Kibana</strong>
+      <span>Logs de todos os serviços (perfil <code>logs</code> do Compose).</span></a></li>
+  </ul>
+  <footer>Runbooks em <code>docs/runbooks/</code> no repositório.</footer>
+</body>
+</html>

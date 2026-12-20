@@ -1,0 +1,10 @@
+galaxy_info:
+  author: GFaria0101
+  description: Agente inbound do Jenkins (WebSocket) com Docker para os estágios em contêiner
+  license: MIT
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies:
+  - role: common

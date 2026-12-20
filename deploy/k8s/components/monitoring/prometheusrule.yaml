@@ -1,4 +1,4 @@
-# GERADO por scripts/sync_k8s_assets.py a partir de observability/prometheus/rules. Não edite à mão.
+# GERADO por scripts/sync_assets.py a partir de observability/prometheus/rules. Não edite à mão.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:

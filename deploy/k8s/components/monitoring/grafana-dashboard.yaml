@@ -1,4 +1,4 @@
-# GERADO por scripts/sync_k8s_assets.py a partir de observability/grafana/dashboards/carteiro.json. Não edite à mão.
+# GERADO por scripts/sync_assets.py a partir de observability/grafana/dashboards/carteiro.json. Não edite à mão.
 apiVersion: v1
 kind: ConfigMap
 metadata:

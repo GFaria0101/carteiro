@@ -1,0 +1,89 @@
+- name: Instalar Apache
+  ansible.builtin.apt:
+    name: [apache2, apache2-utils]
+    state: present
+
+- name: Habilitar módulos
+  community.general.apache2_module:
+    name: "{{ item }}"
+    state: present
+  loop: "{{ apache_portal_modules }}"
+  notify: Recarregar Apache
+
+- name: Desabilitar o site padrão
+  ansible.builtin.file:
+    path: /etc/apache2/sites-enabled/000-default.conf
+    state: absent
+  notify: Recarregar Apache
+
+- name: Chave privada autoassinada
+  community.crypto.openssl_privatekey:
+    path: "{{ apache_portal_tls_key }}"
+    type: ECC
+    curve: secp384r1
+    mode: "0600"
+  when: apache_portal_self_signed
+
+- name: Pedido de certificado
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ apache_portal_tls_key }}"
+    common_name: "{{ apache_portal_server_name }}"
+    subject_alt_name: ["DNS:{{ apache_portal_server_name }}"]
+  register: apache_portal_csr
+  when: apache_portal_self_signed
+  changed_when: false
+
+- name: Certificado autoassinado
+  community.crypto.x509_certificate:
+    path: "{{ apache_portal_tls_cert }}"
+    csr_content: "{{ apache_portal_csr.csr }}"
+    privatekey_path: "{{ apache_portal_tls_key }}"
+    provider: selfsigned
+    selfsigned_not_after: "+365d"
+    mode: "0644"
+  when: apache_portal_self_signed
+  notify: Recarregar Apache
+
+- name: Usuários do portal
+  community.general.htpasswd:
+    path: "{{ apache_portal_htpasswd }}"
+    name: "{{ item.name }}"
+    password: "{{ item.password }}"
+    crypt_scheme: bcrypt
+    owner: root
+    group: www-data
+    mode: "0640"
+  loop: "{{ apache_portal_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+
+- name: Página inicial do portal
+  ansible.builtin.copy:
+    src: index.html
+    dest: /var/www/html/index.html
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Virtual host do portal
+  ansible.builtin.template:
+    src: carteiro-ops.conf.j2
+    dest: /etc/apache2/sites-available/carteiro-ops.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recarregar Apache
+
+- name: Habilitar o site
+  ansible.builtin.file:
+    src: /etc/apache2/sites-available/carteiro-ops.conf
+    dest: /etc/apache2/sites-enabled/carteiro-ops.conf
+    state: link
+  notify: Recarregar Apache
+
+- name: Apache habilitado e em execução
+  ansible.builtin.service:
+    name: apache2
+    state: started
+    enabled: true

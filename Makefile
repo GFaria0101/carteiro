@@ -56,13 +56,18 @@ lint-shell: ## shellcheck em todos os scripts
 lint-k8s: ## Renderiza os overlays do Kustomize e valida contra os schemas do Kubernetes
 	./scripts/validate-k8s.sh
 
-lint-ansible: ## ansible-lint e verificação de sintaxe dos playbooks
-	$(DOCKER_RUN) -w /src/infra/ansible python:3.13-slim sh -c \
-	  'pip install -q --root-user-action=ignore "ansible-core==2.20.*" "ansible-lint==25.*" && ansible-galaxy collection install -r requirements.yml >/dev/null && ansible-lint && ansible-playbook --syntax-check -i inventories/azure/hosts.yml site.yml'
+lint-ansible: ## ansible-lint (perfil production) e verificação de sintaxe dos playbooks
+	$(DOCKER_RUN) -w /src/infra/ansible -e ANSIBLE_CONFIG=/src/infra/ansible/ansible.cfg python:3.13-slim sh -c \
+	  'pip install -q --root-user-action=ignore "ansible-core==2.20.*" "ansible-lint==25.*" && ansible-galaxy collection install -r requirements.yml -p collections >/dev/null && ansible-lint && ansible-playbook --syntax-check site.yml tests/portal-local.yml'
 
-lint-puppet: ## puppet-lint e validação de sintaxe dos manifests
-	$(DOCKER_RUN) -w /src/infra/puppet ruby:3.3-slim sh -c \
-	  'gem install -N -q puppet:8.10.0 puppet-lint:4.3.0 >/dev/null && puppet parser validate $$(find . -name "*.pp") && puppet-lint --fail-on-warnings --no-documentation-check .'
+lint-puppet: ## puppet-lint, sintaxe e compilação do catálogo do papel ops em modo noop
+	docker run --rm -v "$(CURDIR)/infra/puppet:/src:ro" ruby:3.3-slim sh -c \
+	  'cp -r /src /w && cd /w && gem install -N -q puppet:8.10.0 puppet-lint:4.3.0 >/dev/null && \
+	   puppet parser validate $$(find . -name "*.pp") && \
+	   for f in $$(find . -name "*.epp"); do puppet epp validate $$f || exit 1; done && \
+	   puppet-lint --fail-on-warnings --no-documentation-check manifests site-modules && \
+	   puppet module install puppetlabs-stdlib --version 9.7.0 --target-dir modules >/dev/null && \
+	   puppet apply --noop --modulepath=site-modules:modules --hiera_config=hiera.yaml --certname vm-carteiro-prod-ops -e "include role::ops"'
 
 lint-terraform: ## terraform fmt e validate
 	terraform -chdir=infra/terraform/azure fmt -check -recursive
@@ -73,5 +78,13 @@ lint-terraform: ## terraform fmt e validate
 test-terraform: ## terraform test com provedor simulado (não cria nada na Azure)
 	terraform -chdir=infra/terraform/azure init -backend=false -input=false >/dev/null && terraform -chdir=infra/terraform/azure test
 
-dashboard-check: ## Falha se o JSON do Grafana estiver diferente do gerador
+dashboard-check: ## Falha se o dashboard ou as cópias geradas estiverem desatualizados
 	python3 scripts/gen_dashboard.py --check
+	python3 scripts/sync_assets.py --check
+
+.PHONY: test-ansible-portal
+test-ansible-portal: ## Aplica o papel apache_portal na máquina local e testa (só em VM/runner descartável)
+	cd infra/ansible && ansible-galaxy collection install -r requirements.yml -p collections >/dev/null && \
+	  ansible-playbook -i localhost, -c local tests/portal-local.yml && \
+	  ansible-playbook -i localhost, -c local tests/portal-local.yml | tee /tmp/portal-2.log && \
+	  grep -Eq 'changed=0 ' /tmp/portal-2.log
