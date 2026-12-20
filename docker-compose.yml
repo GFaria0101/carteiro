@@ -1,7 +1,8 @@
 # Ambiente local completo do Carteiro.
 #   docker compose up -d --build --wait            serviços, borda, métricas e alertas
 #   docker compose --profile logs up -d --wait     + Elasticsearch, Kibana e Filebeat
-# Portas publicadas só em 127.0.0.1. Credenciais abaixo são de desenvolvimento.
+# Portas publicadas só em 127.0.0.1 (BIND_ADDRESS muda a da borda e do portal; o CI com dind usa 0.0.0.0).
+# Credenciais abaixo são de desenvolvimento.
 name: carteiro
 
 # Serviços cujos logs vão para o Kibana. json-file explícito: o Docker 29 usa o driver "local" por
@@ -162,7 +163,7 @@ services:
       RATE_LIMIT_RPS: "50"
       RATE_LIMIT_BURST: "100"
     volumes: ["./edge/nginx/nginx.conf.template:/etc/nginx/templates/nginx.conf.template:ro"]
-    ports: ["127.0.0.1:8080:8080"]
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:8080:8080"]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null"]
       interval: 5s
@@ -185,7 +186,7 @@ services:
       - ./edge/apache/httpd.conf:/usr/local/apache2/conf/httpd.conf:ro
       - ./edge/apache/htdocs:/usr/local/apache2/htdocs:ro
       - ./edge/apache/docker-entrypoint.sh:/usr/local/bin/ops-entrypoint.sh:ro
-    ports: ["127.0.0.1:8090:8080"]
+    ports: ["${BIND_ADDRESS:-127.0.0.1}:8090:8080"]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null"]
       interval: 5s

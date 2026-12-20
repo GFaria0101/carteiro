@@ -1,0 +1,9 @@
+# Instala a versão fixada do Terraform e inicializa sem backend (para validate e test).
+steps:
+  - script: |
+      set -euo pipefail
+      curl -fsSLo /tmp/tf.zip "https://releases.hashicorp.com/terraform/$(TF_VERSION)/terraform_$(TF_VERSION)_linux_amd64.zip"
+      sudo unzip -o -q /tmp/tf.zip -d /usr/local/bin terraform
+      terraform version
+      terraform -chdir=$(TF_DIR) init -backend=false -input=false
+    displayName: Terraform $(TF_VERSION)

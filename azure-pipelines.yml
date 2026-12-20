@@ -1,0 +1,84 @@
+# Azure Pipelines: plano e aplicação do Terraform da Azure.
+# Autenticação por Workload Identity Federation (service connection "sc-carteiro-prod", sem segredo
+# guardado). O apply só roda na main, a partir do plano salvo, depois da aprovação no environment
+# "carteiro-producao". Os valores de produção (prod.tfvars) ficam num secure file da biblioteca.
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [infra/terraform/azure]
+
+pr:
+  paths:
+    include: [infra/terraform/azure]
+
+pool:
+  vmImage: ubuntu-24.04
+
+variables:
+  TF_VERSION: 1.17.3
+  TF_DIR: infra/terraform/azure
+  TF_IN_AUTOMATION: "true"
+  SERVICE_CONNECTION: sc-carteiro-prod
+
+stages:
+  - stage: plano
+    displayName: Validar e planejar
+    jobs:
+      - job: plan
+        steps:
+          - template: ci/azure/terraform-setup.yml
+          - script: |
+              terraform -chdir=$(TF_DIR) fmt -check -recursive
+              terraform -chdir=$(TF_DIR) validate
+              terraform -chdir=$(TF_DIR) test
+            displayName: fmt, validate e testes
+          - task: DownloadSecureFile@1
+            name: tfvars
+            displayName: prod.tfvars (secure file)
+            inputs:
+              secureFile: carteiro-prod.tfvars
+          - task: AzureCLI@2
+            displayName: terraform plan
+            inputs:
+              azureSubscription: $(SERVICE_CONNECTION)
+              scriptType: bash
+              addSpnToEnvironment: true
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                source ci/azure/arm-env.sh
+                terraform -chdir=$(TF_DIR) init -input=false -reconfigure -backend-config=backend.hcl.example
+                terraform -chdir=$(TF_DIR) plan -input=false -var-file=$(tfvars.secureFilePath) -out=tfplan -lock-timeout=5m
+                terraform -chdir=$(TF_DIR) show -no-color tfplan > $(Build.ArtifactStagingDirectory)/plano.txt
+                cp $(TF_DIR)/tfplan $(Build.ArtifactStagingDirectory)/
+          - publish: $(Build.ArtifactStagingDirectory)
+            artifact: plano
+
+  - stage: aplicar
+    displayName: Aplicar
+    dependsOn: plano
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: apply
+        environment: carteiro-producao
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - template: ci/azure/terraform-setup.yml
+                - download: current
+                  artifact: plano
+                - task: AzureCLI@2
+                  displayName: terraform apply (plano aprovado)
+                  inputs:
+                    azureSubscription: $(SERVICE_CONNECTION)
+                    scriptType: bash
+                    addSpnToEnvironment: true
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      source ci/azure/arm-env.sh
+                      terraform -chdir=$(TF_DIR) init -input=false -reconfigure -backend-config=backend.hcl.example
+                      terraform -chdir=$(TF_DIR) apply -input=false -lock-timeout=5m $(Pipeline.Workspace)/plano/tfplan

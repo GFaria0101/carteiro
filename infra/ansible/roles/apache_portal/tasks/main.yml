@@ -1,7 +1,9 @@
-- name: Instalar Apache
+- name: Instalar Apache e as bibliotecas usadas pelos módulos de certificado e htpasswd
   ansible.builtin.apt:
-    name: [apache2, apache2-utils]
+    name: [apache2, apache2-utils, python3-cryptography, python3-passlib, python3-bcrypt]
     state: present
+    update_cache: true
+    cache_valid_time: 3600
 
 - name: Habilitar módulos
   community.general.apache2_module:

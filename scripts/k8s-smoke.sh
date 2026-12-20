@@ -14,7 +14,7 @@ VERSION="${VERSION:-dev}"
 CTX="kind-$CLUSTER"
 k() { kubectl --context "$CTX" -n "$NS" "$@"; }
 
-if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
+if ! grep -qx "$CLUSTER" < <(kind get clusters 2>/dev/null); then
   log "criando cluster kind $CLUSTER"
   previous=$(kubectl config current-context 2>/dev/null || true)
   kind create cluster --name "$CLUSTER" --wait 120s
