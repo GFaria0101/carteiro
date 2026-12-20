@@ -49,6 +49,8 @@
 {% endfor %}
 
     ErrorLog ${APACHE_LOG_DIR}/carteiro-ops-error.log
+{% raw %}
     LogFormat "{\"@timestamp\":\"%{%Y-%m-%dT%H:%M:%S}t%{%z}t\",\"service.name\":\"carteiro-ops-portal\",\"user.name\":\"%u\",\"http.request.method\":\"%m\",\"url.path\":\"%U\",\"http.response.status_code\":%>s,\"event.duration_us\":%D,\"source.ip\":\"%a\"}" carteiro_ecs
+{% endraw %}
     CustomLog ${APACHE_LOG_DIR}/carteiro-ops-access.log carteiro_ecs
 </VirtualHost>
