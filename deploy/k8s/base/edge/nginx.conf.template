@@ -45,8 +45,13 @@ http {
     sendfile on;
     keepalive_timeout 30s;
 
+    # API_UPSTREAM_FLAGS=resolve faz o Nginx seguir o DNS da API (no Compose, o IP muda quando o contêiner
+    # é recriado). No Kubernetes fica vazio: o IP do Service é fixo.
+    resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
+
     upstream api {
-        server ${API_UPSTREAM};
+        zone api 64k;
+        server ${API_UPSTREAM} ${API_UPSTREAM_FLAGS};
         keepalive 32;
     }
 

@@ -54,13 +54,15 @@ public class DeliveryService {
         boolean changed = messages.transition(event.messageId(), target.allowedFrom(), target, event.smtpCode(),
                 event.attempts(), now);
         if (!changed) {
-            log.info("Resultado {} ignorado para a mensagem {}: estado atual não permite a transição",
-                    target, event.messageId());
+            log.atInfo().addKeyValue("carteiro.message_id", event.messageId()).addKeyValue("carteiro.status", target)
+                    .log("Resultado {} ignorado: o estado atual da mensagem não permite a transição", target);
             meters.counter("carteiro.delivery.events", "outcome", "ignored").increment();
             return Outcome.IGNORED;
         }
 
         messages.addEvent(event.messageId(), target, event.detail(), event.occurredAt() != null ? event.occurredAt() : now);
+        log.atInfo().addKeyValue("carteiro.message_id", event.messageId()).addKeyValue("carteiro.status", target)
+                .log("Estado da mensagem atualizado para {}", target);
         meters.counter("carteiro.delivery.events", "outcome", "applied", "status", target.name()).increment();
         if (target == MessageStatus.SENT) {
             messages.createdAt(event.messageId()).ifPresent(created ->

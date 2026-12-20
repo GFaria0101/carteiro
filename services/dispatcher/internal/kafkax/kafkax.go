@@ -80,7 +80,7 @@ func Consume(fetchCtx, workCtx context.Context, r *kafka.Reader, handle Handler,
 			if fetchCtx.Err() != nil {
 				return
 			}
-			log.Warn("falha ao buscar do Kafka", "topic", topic, "error", err)
+			log.Warn("falha ao buscar do Kafka", "topic", topic, "error.message", err)
 			sleep(fetchCtx, time.Second)
 			continue
 		}
@@ -95,12 +95,12 @@ func Consume(fetchCtx, workCtx context.Context, r *kafka.Reader, handle Handler,
 			}
 			metrics.HandleErrors.WithLabelValues(topic).Inc()
 			log.Error("falha técnica ao processar registro; nova tentativa", "topic", topic,
-				"partition", m.Partition, "offset", m.Offset, "wait_ms", wait.Milliseconds(), "error", err)
+				"partition", m.Partition, "offset", m.Offset, "wait_ms", wait.Milliseconds(), "error.message", err)
 			sleep(workCtx, wait)
 			wait = min(wait*2, 30*time.Second)
 		}
 		if err := r.CommitMessages(workCtx, m); err != nil && !errors.Is(err, context.Canceled) {
-			log.Warn("falha ao confirmar offset (registro poderá ser reprocessado)", "topic", topic, "error", err)
+			log.Warn("falha ao confirmar offset (registro poderá ser reprocessado)", "topic", topic, "error.message", err)
 		}
 	}
 }

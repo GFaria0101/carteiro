@@ -32,7 +32,7 @@ func main() {
 	cfg, err := config.Load()
 	log := logx.New(os.Stdout, "carteiro-dispatcher", cfg.Version)
 	if err != nil {
-		log.Error("configuração inválida", "error", err)
+		log.Error("configuração inválida", "error.message", err)
 		os.Exit(2)
 	}
 
@@ -48,12 +48,12 @@ func main() {
 
 	db, err := store.Open(cfg.MySQLDSN)
 	if err != nil {
-		log.Error("mysql", "error", err)
+		log.Error("mysql", "error.message", err)
 		os.Exit(1)
 	}
 	defer db.Close()
 	if err := waitFor(stopCtx, func(ctx context.Context) error { return db.Migrate(ctx) }); err != nil {
-		log.Error("migração do mysql", "error", err)
+		log.Error("migração do mysql", "error.message", err)
 		os.Exit(1)
 	}
 	log.Info("mysql pronto")
@@ -75,7 +75,7 @@ func main() {
 	srv := &http.Server{Addr: cfg.HTTPAddr, Handler: routes(db), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Error("http", "error", err)
+			log.Error("http", "error.message", err)
 		}
 	}()
 
@@ -92,7 +92,7 @@ func main() {
 		defer bounces.Close()
 		kafkax.Consume(stopCtx, workCtx, bounces, d.HandleBounce, log)
 	})
-	log.Info("dispatcher iniciado", "workers", cfg.Workers, "smtp", cfg.SMTPHost, "brokers", cfg.KafkaBrokers)
+	log.Info("dispatcher iniciado", "workers", cfg.Workers, "carteiro.smtp_host", cfg.SMTPHost, "brokers", cfg.KafkaBrokers)
 
 	<-stopCtx.Done()
 	log.Info("encerrando: aguardando mensagens em andamento")

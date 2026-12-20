@@ -100,7 +100,7 @@ func (d *Dispatcher) HandleOutbound(ctx context.Context, key string, value []byt
 	if _, err := uuid.Parse(msg.MessageID); err != nil {
 		return d.deadLetter(ctx, key, value, "messageId não é UUID")
 	}
-	log := d.log.With("carteiro.message_id", msg.MessageID, "client", msg.Client)
+	log := d.log.With("carteiro.message_id", msg.MessageID, "carteiro.client", msg.Client)
 
 	del, err := d.store.Begin(ctx, msg.MessageID, msg.To)
 	if err != nil {
@@ -149,12 +149,12 @@ func (d *Dispatcher) HandleOutbound(ctx context.Context, key string, value []byt
 		case sendErr == nil:
 			metrics.SMTPAttempts.WithLabelValues("ok").Inc()
 			del.Status, del.Detail = StatusSent, fmt.Sprintf("Aceita pelo servidor SMTP na tentativa %d", del.Attempts)
-			log.Info("mensagem entregue ao SMTP", "attempts", del.Attempts, "smtp.code", code)
+			log.Info("mensagem entregue ao SMTP", "attempts", del.Attempts, "carteiro.smtp_code", code)
 			return d.finish(ctx, del)
 		case se != nil && se.Permanent:
 			metrics.SMTPAttempts.WithLabelValues("permanent").Inc()
 			del.Status, del.Detail = StatusFailed, "Recusa permanente: "+errText
-			log.Warn("recusa permanente do SMTP", "smtp.code", code, "error", errText)
+			log.Warn("recusa permanente do SMTP", "carteiro.smtp_code", code, "error.message", errText)
 			if code == 550 || code == 551 {
 				// Caixa inexistente: não adianta tentar de novo no futuro
 				if err := d.store.Suppress(ctx, address, "hard-bounce-smtp", msg.MessageID); err != nil {
@@ -168,14 +168,14 @@ func (d *Dispatcher) HandleOutbound(ctx context.Context, key string, value []byt
 				break
 			}
 			wait := d.backoff(del.Attempts)
-			log.Warn("falha temporária no SMTP, nova tentativa", "attempt", del.Attempts, "wait_ms", wait.Milliseconds(), "error", errText)
+			log.Warn("falha temporária no SMTP, nova tentativa", "attempt", del.Attempts, "wait_ms", wait.Milliseconds(), "error.message", errText)
 			if err := d.sleep(ctx, wait); err != nil {
 				return err
 			}
 		}
 	}
 	del.Status, del.Detail = StatusFailed, fmt.Sprintf("Tentativas esgotadas (%d)", del.Attempts)
-	log.Warn("tentativas esgotadas", "attempts", del.Attempts, "smtp.code", del.LastCode)
+	log.Warn("tentativas esgotadas", "attempts", del.Attempts, "carteiro.smtp_code", del.LastCode)
 	return d.finish(ctx, del)
 }
 
@@ -204,6 +204,12 @@ func (d *Dispatcher) HandleBounce(ctx context.Context, key string, value []byte)
 	}
 	if !found || !permanent {
 		d.log.Info("bounce registrado sem mudança de estado", "carteiro.message_id", b.MessageID, "known", found, "dsn.status", b.Status)
+		return nil
+	}
+	if del.Status == StatusSuppressed || del.Status == StatusFailed {
+		// A mensagem nunca foi aceita por um servidor SMTP: um DSN para ela não muda o resultado
+		d.log.Info("bounce ignorado: mensagem não foi entregue ao SMTP", "carteiro.message_id", b.MessageID,
+			"carteiro.status", del.Status, "dsn.status", b.Status)
 		return nil
 	}
 	if del.Status != StatusBounced {

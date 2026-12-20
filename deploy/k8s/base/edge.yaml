@@ -21,6 +21,8 @@ spec:
           env:
             - {name: NGINX_ENVSUBST_OUTPUT_DIR, value: /etc/nginx}
             - {name: API_UPSTREAM, value: "api:8080"}
+            - {name: API_UPSTREAM_FLAGS, value: ""}
+            - {name: NGINX_RESOLVER, value: kube-dns.kube-system.svc.cluster.local}
             - {name: RATE_LIMIT_RPS, value: "50"}
             - {name: RATE_LIMIT_BURST, value: "100"}
           readinessProbe:

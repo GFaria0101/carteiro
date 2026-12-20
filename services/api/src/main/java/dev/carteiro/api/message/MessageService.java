@@ -10,11 +10,15 @@ import dev.carteiro.api.outbox.OutboxRepository;
 import dev.carteiro.api.shared.ApiException;
 import dev.carteiro.api.shared.CarteiroProperties;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class MessageService {
+
+    private static final Logger log = LoggerFactory.getLogger(MessageService.class);
 
     private final MessageRepository messages;
     private final OutboxRepository outbox;
@@ -51,6 +55,8 @@ public class MessageService {
                         "A chave de idempotência já foi usada com outro conteúdo");
             }
             meters.counter("carteiro.messages.replayed", "client", client.name()).increment();
+            log.atInfo().addKeyValue("carteiro.message_id", existing.id()).addKeyValue("carteiro.client", client.name())
+                    .log("Pedido repetido com a mesma chave de idempotência; devolvendo a mensagem original");
             return new Accepted(withEvents(existing), true);
         }
 
@@ -59,6 +65,8 @@ public class MessageService {
                 new OutboundEmail(UUID.randomUUID(), id, client.name(), request.to().trim(), request.subject(),
                         request.text(), now));
         meters.counter("carteiro.messages.accepted", "client", client.name()).increment();
+        log.atInfo().addKeyValue("carteiro.message_id", id).addKeyValue("carteiro.client", client.name())
+                .log("Mensagem aceita e gravada na outbox");
         return new Accepted(find(client, id), false);
     }
 

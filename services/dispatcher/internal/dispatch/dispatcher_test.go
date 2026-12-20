@@ -272,6 +272,19 @@ func TestHardBounceSuppressesAndPublishesBounced(t *testing.T) {
 	}
 }
 
+func TestBounceForMessageNeverSentKeepsResult(t *testing.T) {
+	d, st, _, pub, _ := setup()
+	ctx := context.Background()
+	st.suppressed["ana@exemplo.test"] = "hard-bounce-dsn"
+	d.HandleOutbound(ctx, msgID, outbound("ana@exemplo.test"))
+	d.HandleBounce(ctx, msgID, bounce("b-3", "5.1.1"))
+
+	evs := pub.events(t)
+	if len(evs) != 1 || evs[0].Status != StatusSuppressed || st.deliveries[msgID].Status != StatusSuppressed {
+		t.Fatalf("mensagem suprimida não pode virar BOUNCED: %+v", evs)
+	}
+}
+
 func TestSoftBounceDoesNotSuppress(t *testing.T) {
 	d, st, _, pub, _ := setup()
 	ctx := context.Background()
