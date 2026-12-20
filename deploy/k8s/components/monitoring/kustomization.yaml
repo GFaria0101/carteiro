@@ -1,0 +1,10 @@
+# Integração com o kube-prometheus-stack (instalado pelo ArgoCD, ver deploy/argocd).
+# prometheusrule.yaml e grafana-dashboard.yaml são gerados por scripts/sync_k8s_assets.py a partir de
+# observability/: as mesmas regras e o mesmo painel do ambiente Compose.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - servicemonitors.yaml
+  - prometheusrule.yaml
+  - grafana-dashboard.yaml

@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: carteiro
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    # Notificações do ArgoCD por e-mail (SMTP) para a operação quando a sincronização falha
+    notifications.argoproj.io/subscribe.on-sync-failed.email: ops@carteiro.dev
+    notifications.argoproj.io/subscribe.on-health-degraded.email: ops@carteiro.dev
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: carteiro
+  source:
+    repoURL: https://github.com/GFaria0101/carteiro.git
+    targetRevision: main
+    path: deploy/k8s/overlays/azure
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: carteiro
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - CreateNamespace=false
+      - PrunePropagationPolicy=foreground
+    retry:
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+  # O HPA controla as réplicas da API: o ArgoCD não deve "corrigir" o valor de volta
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: api
+      jsonPointers: [/spec/replicas]
+  revisionHistoryLimit: 10

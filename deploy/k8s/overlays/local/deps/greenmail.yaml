@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: greenmail
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: greenmail}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: greenmail}
+    spec:
+      containers:
+        - name: greenmail
+          image: greenmail/standalone:2.1.8
+          env:
+            - name: GREENMAIL_OPTS
+              value: >-
+                -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.setup.test.pop3
+                -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users.login=email -Dgreenmail.verbose=false
+                -Dgreenmail.users=canary:canary@carteiro.local,bounces:bounces@carteiro.local,ops:ops@carteiro.local
+          ports:
+            - {name: smtp, containerPort: 3025}
+            - {name: imap, containerPort: 3143}
+            - {name: pop3, containerPort: 3110}
+          readinessProbe:
+            tcpSocket: {port: imap}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {memory: 384Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: greenmail
+spec:
+  selector: {app.kubernetes.io/name: greenmail}
+  ports:
+    - {name: smtp, port: 3025, targetPort: smtp}
+    - {name: imap, port: 3143, targetPort: imap}
+    - {name: pop3, port: 3110, targetPort: pop3}

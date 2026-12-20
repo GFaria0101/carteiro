@@ -1,0 +1,46 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: carteiro
+    includeSelectors: false
+
+resources:
+  - serviceaccount.yaml
+  - api.yaml
+  - dispatcher.yaml
+  - mailbox-worker.yaml
+  - edge.yaml
+  - networkpolicy.yaml
+
+configMapGenerator:
+  - name: carteiro-config
+    literals:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
+      - KAFKA_ENABLE_IDEMPOTENCE=true
+      - DB_URL=jdbc:postgresql://postgres:5432/carteiro
+      - DB_USER=carteiro
+      - SMTP_HOST=greenmail
+      - SMTP_PORT=3025
+      - SMTP_STARTTLS=false
+      - MAIL_HOST=greenmail
+      - MAIL_FROM=Carteiro <nao-responda@carteiro.local>
+      - BOUNCE_FROM=bounces@carteiro.local
+      - MAIL_DOMAIN=carteiro.local
+  # O mesmo template de borda do Compose (edge/nginx): uma configuração de Nginx só
+  - name: edge-nginx-template
+    files:
+      - nginx.conf.template=edge/nginx.conf.template
+
+images:
+  - name: carteiro-api
+    newName: ghcr.io/gfaria0101/carteiro-api
+    newTag: dev
+  - name: carteiro-dispatcher
+    newName: ghcr.io/gfaria0101/carteiro-dispatcher
+    newTag: dev
+  - name: carteiro-mailbox-worker
+    newName: ghcr.io/gfaria0101/carteiro-mailbox-worker
+    newTag: dev

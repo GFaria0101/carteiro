@@ -1,0 +1,75 @@
+# Borda Nginx: a mesma configuração do Compose, gerada do template na subida do contêiner.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge
+  labels: {app.kubernetes.io/name: edge, app.kubernetes.io/component: edge}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app.kubernetes.io/name: edge}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: edge, app.kubernetes.io/component: edge}
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.29-alpine
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: status, containerPort: 8081}
+          env:
+            - {name: NGINX_ENVSUBST_OUTPUT_DIR, value: /etc/nginx}
+            - {name: API_UPSTREAM, value: "api:8080"}
+            - {name: RATE_LIMIT_RPS, value: "50"}
+            - {name: RATE_LIMIT_BURST, value: "100"}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - {name: template, mountPath: /etc/nginx/templates}
+        - name: exporter
+          image: nginx/nginx-prometheus-exporter:1.5.1
+          args: ["--nginx.scrape-uri=http://127.0.0.1:8081/stub_status"]
+          ports:
+            - {name: metrics, containerPort: 9113}
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 64Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65534
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: template
+          configMap: {name: edge-nginx-template}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge
+  labels: {app.kubernetes.io/name: edge}
+spec:
+  selector: {app.kubernetes.io/name: edge}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+    - {name: metrics, port: 9113, targetPort: metrics}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: edge
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: edge}

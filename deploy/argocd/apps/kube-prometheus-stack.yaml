@@ -1,0 +1,65 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"  # CRDs de monitoramento antes do Carteiro
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: carteiro
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 80.6.0
+    helm:
+      valuesObject:
+        prometheus:
+          prometheusSpec:
+            retention: 15d
+            # Lê ServiceMonitors e PrometheusRules de qualquer namespace com o label do release
+            serviceMonitorSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: managed-csi
+                  accessModes: [ReadWriteOnce]
+                  resources: {requests: {storage: 50Gi}}
+        grafana:
+          sidecar:
+            dashboards:
+              enabled: true
+              searchNamespace: ALL
+              folderAnnotation: grafana_folder
+              provider: {foldersFromFilesStructure: true}
+        alertmanager:
+          config:
+            global:
+              smtp_smarthost: smtp.azurecomm.net:587
+              smtp_from: alertas@notificacoes.carteiro.dev
+              smtp_require_tls: true
+            route:
+              receiver: ops-email
+              group_by: [alertname]
+              routes:
+                - matchers: [severity="info"]
+                  receiver: "null"
+            receivers:
+              - name: ops-email
+                email_configs:
+                  - to: ops@carteiro.dev
+                    send_resolved: true
+                    auth_username_file: /etc/alertmanager/secrets/alertmanager-smtp/username
+                    auth_password_file: /etc/alertmanager/secrets/alertmanager-smtp/password
+              - name: "null"
+          alertmanagerSpec:
+            secrets: [alertmanager-smtp]
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true  # os CRDs do Prometheus Operator passam do limite de anotação do apply comum

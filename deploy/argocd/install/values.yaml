@@ -1,0 +1,46 @@
+# Valores do chart argo/argo-cd usados na instalação inicial do ArgoCD no AKS:
+#   helm upgrade --install argocd argo/argo-cd -n argocd --create-namespace -f deploy/argocd/install/values.yaml
+configs:
+  params:
+    server.insecure: true            # TLS termina no gateway interno
+  cm:
+    # Login pelo Entra ID (Azure AD); grupos viram papéis do AppProject
+    oidc.config: |
+      name: Entra ID
+      issuer: https://login.microsoftonline.com/$oidc.azure.tenantId/v2.0
+      clientID: $oidc.azure.clientId
+      clientSecret: $oidc.azure.clientSecret
+      requestedIDTokenClaims:
+        groups: {essential: true}
+      requestedScopes: [openid, profile, email]
+  rbac:
+    policy.default: role:readonly
+    scopes: "[groups]"
+notifications:
+  enabled: true
+  notifiers:
+    service.email: |
+      host: smtp.azurecomm.net
+      port: 587
+      from: argocd@notificacoes.carteiro.dev
+      username: $email-username
+      password: $email-password
+  templates:
+    template.app-sync-failed: |
+      email:
+        subject: "[ArgoCD] Falha ao sincronizar {{.app.metadata.name}}"
+      message: |
+        A aplicação {{.app.metadata.name}} falhou na revisão {{.app.status.operationState.syncResult.revision}}.
+        {{.app.status.operationState.message}}
+    template.app-health-degraded: |
+      email:
+        subject: "[ArgoCD] {{.app.metadata.name}} degradada"
+      message: |
+        Estado de saúde: {{.app.status.health.status}}.
+  triggers:
+    trigger.on-sync-failed: |
+      - when: app.status.operationState.phase in ['Error', 'Failed']
+        send: [app-sync-failed]
+    trigger.on-health-degraded: |
+      - when: app.status.health.status == 'Degraded'
+        send: [app-health-degraded]

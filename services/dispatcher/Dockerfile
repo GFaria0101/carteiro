@@ -16,5 +16,6 @@ COPY --from=build /out/dispatcher /dispatcher
 ENV APP_VERSION=${VERSION}
 EXPOSE 9102
 HEALTHCHECK --interval=10s --timeout=4s --start-period=20s --retries=6 CMD ["/dispatcher", "healthcheck"]
-USER nonroot:nonroot
+# UID numérico do usuário nonroot da distroless: o Kubernetes verifica runAsNonRoot por ele
+USER 65532:65532
 ENTRYPOINT ["/dispatcher"]

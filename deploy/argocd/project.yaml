@@ -1,0 +1,37 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: carteiro
+  namespace: argocd
+spec:
+  description: Plataforma de e-mails transacionais
+  sourceRepos:
+    - https://github.com/GFaria0101/carteiro.git
+    - https://gitlab.com/gfaria0101/carteiro.git
+    - https://prometheus-community.github.io/helm-charts
+  destinations:
+    - {server: https://kubernetes.default.svc, namespace: carteiro}
+    - {server: https://kubernetes.default.svc, namespace: monitoring}
+    - {server: https://kubernetes.default.svc, namespace: argocd}
+  clusterResourceWhitelist:
+    - {group: "", kind: Namespace}
+    - {group: apiextensions.k8s.io, kind: CustomResourceDefinition}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding}
+    - {group: admissionregistration.k8s.io, kind: MutatingWebhookConfiguration}
+    - {group: admissionregistration.k8s.io, kind: ValidatingWebhookConfiguration}
+  roles:
+    # Equipe de operação: sincroniza e reverte, mas não altera a definição das aplicações
+    - name: ops
+      policies:
+        - p, proj:carteiro:ops, applications, get, carteiro/*, allow
+        - p, proj:carteiro:ops, applications, sync, carteiro/*, allow
+        - p, proj:carteiro:ops, applications, action/*, carteiro/*, allow
+      groups: [carteiro-ops]
+  syncWindows:
+    # Sem sincronização automática no horário de pico de envio (campanhas de fim de mês)
+    - kind: deny
+      schedule: "0 8 28-31 * *"
+      duration: 4h
+      applications: ["carteiro"]
+      manualSync: true

@@ -1,0 +1,12 @@
+# Os clientes do Carteiro são sistemas internos: a borda recebe um IP privado na VNet, sem exposição
+# na internet. O DNS interno aponta api-email.interno.carteiro.dev para este endereço.
+apiVersion: v1
+kind: Service
+metadata:
+  name: edge
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    service.beta.kubernetes.io/azure-load-balancer-internal-subnet: snet-aks-ingress
+spec:
+  type: LoadBalancer
+  externalTrafficPolicy: Local

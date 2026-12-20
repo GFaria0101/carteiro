@@ -1,0 +1,59 @@
+# Ambiente local em kind/k3d: o Carteiro mais as dependências (PostgreSQL, MySQL, Kafka e GreenMail)
+# dentro do próprio cluster. Usado pelo teste de fumaça do CI (scripts/k8s-smoke.sh).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: carteiro
+
+resources:
+  - namespace.yaml
+  - ../../base
+  - deps/postgres.yaml
+  - deps/mysql.yaml
+  - deps/kafka.yaml
+  - deps/greenmail.yaml
+
+# Valores de desenvolvimento, iguais aos do Compose
+secretGenerator:
+  - name: carteiro-secrets
+    literals:
+      - DB_PASSWORD=carteiro
+      - MYSQL_DSN=carteiro:carteiro@tcp(mysql:3306)/dispatcher
+      - PROBE_API_KEY=probe-demo-key
+      - PROBE_MAILBOX_PASSWORD=canary
+      - BOUNCE_MAILBOX_PASSWORD=bounces
+  - name: deps-credentials
+    literals:
+      - POSTGRES_PASSWORD=carteiro
+      - MYSQL_ROOT_PASSWORD=root
+      - MYSQL_PASSWORD=carteiro
+
+configMapGenerator:
+  - name: kafka-topics-script
+    files:
+      - create-topics.sh=deps/create-topics.sh
+
+patches:
+  # Clientes de demonstração (chaves conhecidas) só existem no perfil local
+  - target: {kind: Deployment, name: api}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: {name: SPRING_PROFILES_ACTIVE, value: local}
+  # Uma réplica de cada para caber num cluster de CI
+  - target: {kind: Deployment, name: "api|dispatcher|edge"}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  - target: {kind: HorizontalPodAutoscaler, name: api}
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  - target: {kind: PodDisruptionBudget}
+    patch: |-
+      $patch: delete
+      apiVersion: policy/v1
+      kind: PodDisruptionBudget
+      metadata:
+        name: any

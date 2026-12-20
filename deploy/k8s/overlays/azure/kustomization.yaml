@@ -1,0 +1,69 @@
+# Produção na Azure (AKS): dependências gerenciadas, criadas pelo Terraform em infra/terraform/azure.
+#   Kafka      → Event Hubs (endpoint Kafka, SASL_SSL)
+#   PostgreSQL → Azure Database for PostgreSQL Flexible Server (rede privada)
+#   MySQL      → Azure Database for MySQL Flexible Server (rede privada)
+#   SMTP       → Azure Communication Services Email (smtp.azurecomm.net, STARTTLS)
+#   Segredos   → Key Vault, montados pelo CSI driver com Workload Identity
+# A tag das imagens é atualizada pelo pipeline (kustomize edit set image) e o ArgoCD sincroniza.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: carteiro
+
+resources:
+  - namespace.yaml
+  - ../../base
+  - secret-provider.yaml
+
+components:
+  - ../../components/monitoring
+
+images:
+  - name: carteiro-api
+    newName: crcarteiroprod.azurecr.io/carteiro-api
+    newTag: 0.1.0
+  - name: carteiro-dispatcher
+    newName: crcarteiroprod.azurecr.io/carteiro-dispatcher
+    newTag: 0.1.0
+  - name: carteiro-mailbox-worker
+    newName: crcarteiroprod.azurecr.io/carteiro-mailbox-worker
+    newTag: 0.1.0
+
+configMapGenerator:
+  - name: carteiro-config
+    behavior: merge
+    literals:
+      - KAFKA_BOOTSTRAP_SERVERS=evhns-carteiro-prod.servicebus.windows.net:9093
+      - KAFKA_SECURITY_PROTOCOL=SASL_SSL
+      - KAFKA_SASL_MECHANISM=PLAIN
+      - KAFKA_SASL_USERNAME=$ConnectionString
+      # Os consumidores já deduplicam (eventId/messageId); não dependemos do produtor idempotente
+      - KAFKA_ENABLE_IDEMPOTENCE=false
+      - DB_URL=jdbc:postgresql://psql-carteiro-prod.postgres.database.azure.com:5432/carteiro?sslmode=require
+      - DB_USER=carteiro
+      - SMTP_HOST=smtp.azurecomm.net
+      - SMTP_PORT=587
+      - SMTP_STARTTLS=true
+      - MAIL_FROM=Carteiro <nao-responda@notificacoes.carteiro.dev>
+      - BOUNCE_FROM=bounces@notificacoes.carteiro.dev
+      - MAIL_DOMAIN=notificacoes.carteiro.dev
+      # Caixas da sonda e de bounces num servidor IMAP/POP3 com TLS (ver docs/azure.md)
+      - MAIL_HOST=mail.carteiro.dev
+      - MAIL_TLS=true
+      - IMAP_PORT=993
+      - POP3_PORT=995
+      - PROBE_MAILBOX=sonda@carteiro.dev
+      - BOUNCE_MAILBOX=bounces@notificacoes.carteiro.dev
+
+patches:
+  - path: patches/workload-identity.yaml
+  - path: patches/edge-internal-lb.yaml
+  - target: {kind: Deployment, name: dispatcher}
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 3
+  - target: {kind: HorizontalPodAutoscaler, name: api}
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 3

@@ -63,7 +63,7 @@ class Config:
         conf = {
             "bootstrap.servers": self.kafka_brokers,
             "acks": "all",
-            "enable.idempotence": "true",
+            "enable.idempotence": _env("KAFKA_ENABLE_IDEMPOTENCE", "true"),
             "client.id": "carteiro-mailbox-worker",
         }
         if self.kafka_security_protocol.upper() == "SASL_SSL":

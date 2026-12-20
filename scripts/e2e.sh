@@ -10,7 +10,8 @@ source scripts/lib/common.sh
 
 EDGE_URL="${EDGE_URL:-http://localhost:8080}"
 API_KEY="${API_KEY:-loja-demo-key}"
-COMPOSE="${COMPOSE:-docker compose}"
+# Como executar comandos no contêiner do mailbox-worker (Compose por padrão; no Kubernetes, kubectl exec)
+WORKER_EXEC="${WORKER_EXEC:-docker compose exec -T mailbox-worker}"
 RUN_ID="e2e-$(date +%s)-$RANDOM"
 
 body() { printf '{"to":"%s","subject":"%s","text":"%s"}' "$1" "$2" "${3:-Mensagem do teste de ponta a ponta.}"; }
@@ -54,11 +55,11 @@ read -r code json <<<"$(send "$RUN_ID-1" "$(body "$recipient" "Pedido $RUN_ID")"
 ok "200 com o mesmo id"
 
 log "sonda sintética: API → Kafka → SMTP → IMAP → POP3"
-$COMPOSE exec -T mailbox-worker python -m mailbox_worker probe-once || fail "sonda falhou"
+$WORKER_EXEC python -m mailbox_worker probe-once || fail "sonda falhou"
 ok "sonda completou o ciclo"
 
 log "bounce lido via IMAP suprime o destinatário"
-$COMPOSE exec -T mailbox-worker python -m mailbox_worker fake-bounce --message-id "$id" --recipient "$recipient"
+$WORKER_EXEC python -m mailbox_worker fake-bounce --message-id "$id" --recipient "$recipient"
 wait_until 60 "mensagem $id em BOUNCED" has_status "$id" BOUNCED
 read -r code json <<<"$(send "$RUN_ID-2" "$(body "$recipient" "Outro pedido $RUN_ID")")"
 id2=$(json_get "$json" id)

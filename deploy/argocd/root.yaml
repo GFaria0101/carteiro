@@ -1,0 +1,19 @@
+# App of apps: aplicar este arquivo uma vez (kubectl apply -n argocd -f deploy/argocd/root.yaml).
+# Daí em diante, tudo em deploy/argocd/apps é gerenciado pelo próprio ArgoCD a partir do Git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: carteiro-root
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: carteiro
+  source:
+    repoURL: https://github.com/GFaria0101/carteiro.git
+    targetRevision: main
+    path: deploy/argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

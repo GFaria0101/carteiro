@@ -1,0 +1,97 @@
+# GERADO por scripts/sync_k8s_assets.py a partir de observability/prometheus/rules. Não edite à mão.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: carteiro
+  labels: {release: kube-prometheus-stack}
+spec:
+  groups:
+  - name: carteiro-slo
+    rules:
+      - alert: SondaSemSucesso
+        expr: time() - carteiro_probe_last_success_timestamp_seconds > 300
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: A sonda sintética não completa um ciclo há mais de 5 minutos
+          description: Nenhuma mensagem de teste percorreu API → Kafka → SMTP → IMAP/POP3 com sucesso.
+          runbook: docs/runbooks/sonda-falhando.md
+
+      - alert: SondaLenta
+        expr: histogram_quantile(0.9, sum(rate(carteiro_probe_e2e_seconds_bucket[15m])) by (le)) > 20
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p90 da entrega de ponta a ponta acima de 20 s"
+          runbook: docs/runbooks/sonda-falhando.md
+
+      - alert: ProtocoloDeEmailFora
+        expr: carteiro_probe_protocol_up == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Verificação {{ $labels.protocol }} da sonda falhando"
+          runbook: docs/runbooks/sonda-falhando.md
+
+  - name: carteiro-pipeline
+    rules:
+      - alert: OutboxAcumulando
+        expr: carteiro_outbox_pending > 500
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $value }} eventos na outbox sem confirmação do Kafka"
+          runbook: docs/runbooks/outbox-acumulando.md
+
+      - alert: LagDoDispatcher
+        expr: sum(kafka_consumergroup_lag{consumergroup="carteiro-dispatcher", topic="email.outbound"}) > 1000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Dispatcher atrasado: {{ $value }} mensagens esperando em email.outbound"
+          runbook: docs/runbooks/lag-do-dispatcher.md
+
+      - alert: FalhasSMTPElevadas
+        expr: |
+          sum(rate(carteiro_dispatcher_smtp_attempts_total{outcome!="ok"}[10m]))
+            / clamp_min(sum(rate(carteiro_dispatcher_smtp_attempts_total[10m])), 1e-9) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Mais de 20% das tentativas SMTP falhando
+          runbook: docs/runbooks/falhas-smtp.md
+
+      - alert: MensagensNaDLQ
+        expr: increase(carteiro_dispatcher_dead_letters_total[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Eventos ilegíveis enviados para email.outbound.dlq
+          runbook: docs/runbooks/dlq.md
+
+      - alert: ErrosNaApi
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="api", status=~"5.."}[5m]))
+            / clamp_min(sum(rate(http_server_requests_seconds_count{job="api"}[5m])), 1e-9) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Mais de 2% das requisições da API com erro 5xx
+
+  - name: carteiro-infra
+    rules:
+      - alert: AlvoFora
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} ({{ $labels.instance }}) não responde ao Prometheus"
+

@@ -12,11 +12,12 @@ ARG VERSION=dev
 LABEL org.opencontainers.image.title="carteiro-api" \
       org.opencontainers.image.version="${VERSION}" \
       org.opencontainers.image.source="https://github.com/GFaria0101/carteiro"
-RUN addgroup -S app && adduser -S app -G app
+# UID numérico: o Kubernetes só aceita runAsNonRoot quando consegue verificar o usuário
+RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 WORKDIR /app
 COPY --from=build /src/target/carteiro-api-*.jar app.jar
 ENV APP_VERSION=${VERSION}
-USER app
+USER 10001:10001
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=40s --retries=6 \
   CMD wget -qO- http://localhost:8080/actuator/health/readiness || exit 1

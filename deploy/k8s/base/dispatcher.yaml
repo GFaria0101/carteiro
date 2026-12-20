@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dispatcher
+  labels: {app.kubernetes.io/name: dispatcher, app.kubernetes.io/component: dispatcher}
+spec:
+  # Até 6 réplicas fazem sentido: email.outbound tem 6 partições
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels: {app.kubernetes.io/name: dispatcher}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: dispatcher, app.kubernetes.io/component: dispatcher}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9102"
+    spec:
+      serviceAccountName: carteiro
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      # O dispatcher espera até 20 s pelas mensagens em andamento antes de cancelar
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: dispatcher
+          image: carteiro-dispatcher
+          ports:
+            - {name: metrics, containerPort: 9102}
+          envFrom:
+            - configMapRef: {name: carteiro-config}
+          env:
+            - name: KAFKA_BROKERS
+              valueFrom: {configMapKeyRef: {name: carteiro-config, key: KAFKA_BOOTSTRAP_SERVERS}}
+            - name: MYSQL_DSN
+              valueFrom: {secretKeyRef: {name: carteiro-secrets, key: MYSQL_DSN}}
+            - name: KAFKA_SASL_USERNAME
+              valueFrom: {secretKeyRef: {name: carteiro-secrets, key: KAFKA_SASL_USERNAME, optional: true}}
+            - name: KAFKA_SASL_PASSWORD
+              valueFrom: {secretKeyRef: {name: carteiro-secrets, key: KAFKA_SASL_PASSWORD, optional: true}}
+            - name: SMTP_USERNAME
+              valueFrom: {secretKeyRef: {name: carteiro-secrets, key: SMTP_USERNAME, optional: true}}
+            - name: SMTP_PASSWORD
+              valueFrom: {secretKeyRef: {name: carteiro-secrets, key: SMTP_PASSWORD, optional: true}}
+            - {name: WORKERS, value: "3"}
+          livenessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: {path: /readyz, port: metrics}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dispatcher
+  labels: {app.kubernetes.io/name: dispatcher}
+spec:
+  selector: {app.kubernetes.io/name: dispatcher}
+  ports:
+    - {name: metrics, port: 9102, targetPort: metrics}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: dispatcher
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: dispatcher}
