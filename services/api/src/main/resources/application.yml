@@ -1,0 +1,79 @@
+spring:
+  application:
+    name: carteiro-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/carteiro}
+    username: ${DB_USER:carteiro}
+    password: ${DB_PASSWORD:carteiro}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+  flyway:
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    # PLAINTEXT no Compose; SASL_SSL no Event Hubs da Azure (ver docs/azure.md)
+    security:
+      protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+    properties:
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:PLAIN}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+    producer:
+      acks: all
+      properties:
+        enable.idempotence: ${KAFKA_ENABLE_IDEMPOTENCE:true}
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 5000
+        linger.ms: 5
+    consumer:
+      group-id: carteiro-api
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    listener:
+      ack-mode: record
+  mvc:
+    problemdetails:
+      enabled: true
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  shutdown: graceful
+  max-http-request-header-size: 16KB
+
+info:
+  app:
+    name: carteiro-api
+    version: ${APP_VERSION:dev}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  info:
+    env:
+      enabled: true
+  metrics:
+    tags:
+      service: carteiro-api
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        carteiro.delivery.latency: true
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Kafka fora do ar não impede a API de aceitar mensagens: elas esperam na outbox
+          include: readinessState,db
+
+carteiro:
+  topics:
+    outbound: ${CARTEIRO_TOPIC_OUTBOUND:email.outbound}
+    delivery: ${CARTEIRO_TOPIC_DELIVERY:email.delivery}
+  outbox:
+    poll-interval-ms: ${CARTEIRO_OUTBOX_POLL_MS:200}
+    batch-size: ${CARTEIRO_OUTBOX_BATCH:100}

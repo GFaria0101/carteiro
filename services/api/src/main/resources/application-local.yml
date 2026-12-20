@@ -1,0 +1,4 @@
+# Perfil de desenvolvimento: inclui clientes de demonstração (chaves conhecidas, nunca em produção)
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/demo

@@ -1,0 +1,24 @@
+# Build
+target/
+bin/
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.egg-info/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Ambiente local
+.env
+*.local.yml
+.idea/
+.vscode/
+*.iml
+.DS_Store
